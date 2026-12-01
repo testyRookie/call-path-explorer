@@ -6,6 +6,20 @@ const context = canvas.getContext('2d');
 const cards = new Map();
 let edges = [];
 let highlighted = vscode.getState();
+const menu = document.createElement('div');
+menu.className = 'node-menu';
+menu.hidden = true;
+document.body.append(menu);
+
+document.addEventListener('pointerdown', event => {
+    if (!menu.contains(event.target)) menu.hidden = true;
+});
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+        menu.hidden = true;
+        menu.returnFocus?.focus();
+    }
+});
 
 function layout() {
     const children = new Map(Array.from(cards.keys(), id => [id, []]));
@@ -98,6 +112,9 @@ function button(text, action, id, query, site) {
 }
 
 function render({ query, root, label, nodes, edges: nextEdges }) {
+    menu.hidden = true;
+    if (highlighted?.query !== query) highlighted = { query, ids: [] };
+    const selected = new Set(highlighted?.ids ?? []);
     const focused = document.activeElement;
     const focusedId = focused.closest('[data-id]')?.dataset.id;
     const ranks = new Map();
@@ -117,14 +134,31 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
             const card = document.createElement('article');
             card.dataset.id = node.id;
             if (node.id === root) card.classList.add('root');
-            card.classList.toggle('highlighted', highlighted?.query === query && highlighted.id === node.id);
+            card.classList.toggle('highlighted', selected.has(node.id));
             card.addEventListener('contextmenu', event => {
                 event.preventDefault();
-                const wasHighlighted = card.classList.contains('highlighted');
-                for (const other of cards.values()) other.classList.remove('highlighted');
-                highlighted = wasHighlighted ? null : { query, id: node.id };
-                card.classList.toggle('highlighted', !wasHighlighted);
-                vscode.setState(highlighted);
+                const selectedNow = selected.has(node.id);
+                const action = document.createElement('button');
+                action.type = 'button';
+                action.textContent = selectedNow ? 'Remove Highlight' : 'Highlight Node';
+                menu.returnFocus = card.querySelector('.function');
+                action.onclick = () => {
+                    if (selectedNow) selected.delete(node.id);
+                    else selected.add(node.id);
+                    card.classList.toggle('highlighted', selected.has(node.id));
+                    highlighted = { query, ids: [...selected] };
+                    vscode.setState(highlighted);
+                    menu.hidden = true;
+                    menu.returnFocus.focus();
+                };
+                menu.replaceChildren(action);
+                menu.hidden = false;
+                const bounds = card.getBoundingClientRect();
+                const x = event.clientX || bounds.left;
+                const y = event.clientY || bounds.bottom;
+                menu.style.left = `${Math.max(0, Math.min(x, innerWidth - menu.offsetWidth))}px`;
+                menu.style.top = `${Math.max(0, Math.min(y, innerHeight - menu.offsetHeight))}px`;
+                action.focus();
             });
             card.title = node.recursive ? ` (recursive call)` : node.detail;
             const name = button(node.name, 'open', node.id, query);
