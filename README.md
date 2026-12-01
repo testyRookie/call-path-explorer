@@ -1,6 +1,6 @@
 # Caller Explorer
 
-Caller Explorer 在 VS Code 的编辑器旁显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。箭头始终从调用者指向被调用者。点击节点上的查询按钮会添加相邻函数和调用边。多条路径中的同一个函数共享节点，递归调用显示为回边。点击函数名可以跳转到源码。
+Caller Explorer 在 VS Code 的底部 **Caller Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。箭头始终从调用者指向被调用者。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。悬停节点可查看文件和行号。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。多条路径中的同一个函数共享节点，递归调用显示为回边。点击函数名可以跳转到源码。
 
 ## 运行
 
@@ -14,8 +14,10 @@ Caller Explorer 在 VS Code 的编辑器旁显示 C/C++ 函数的有向调用图
 
 | 操作 | 预期结果 |
 | --- | --- |
-| 在 `middle` 上运行 **Show Callers** | 显示 `top → middle`，在 `top` 上点击 **Show callers** 后显示 `main → top → middle` |
+| 在 `middle` 上运行 **Show Callers** | 显示 `top → middle`，在 `top` 上点击 `+` 后显示 `main → top → middle` |
 | 在 `middle` 上运行 **Show Callees** | 显示 `middle → leaf` |
+| 点击 `middle` 上的 `−`，再点 `+` | 隐藏调用边和分支，再恢复已展开的关系 |
+| 悬停 `leaf` | 显示文件和行号 |
 | 点击函数名 `leaf` | 跳到 `leaf` 的函数位置 |
 | 在空白行运行任一命令 | 无调用层级时显示提示 |
 

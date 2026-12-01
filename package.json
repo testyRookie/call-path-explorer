@@ -2,7 +2,7 @@
   "name": "caller-explorer",
   "displayName": "Caller Explorer",
   "description": "Explore incoming and outgoing C/C++ calls using VS Code call hierarchy providers.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "caller-explorer",
   "engines": {
     "vscode": "^1.85.0"
@@ -38,6 +38,24 @@
           "command": "callerExplorer.outgoing",
           "when": "editorLangId == c || editorLangId == cpp",
           "group": "navigation@21"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "callerExplorer.panel",
+          "title": "Caller Explorer",
+          "icon": "media/panel.svg"
+        }
+      ]
+    },
+    "views": {
+      "callerExplorer.panel": [
+        {
+          "id": "callerExplorer.graph",
+          "type": "webview",
+          "name": "Call Graph"
         }
       ]
     }

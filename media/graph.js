@@ -43,21 +43,21 @@ function drawEdges() {
     }
 }
 
-function button(text, action, id) {
+function button(text, action, id, query) {
     const element = document.createElement('button');
     element.type = 'button';
     element.textContent = text;
-    element.onclick = () => vscode.postMessage({ action, id });
+    element.onclick = () => vscode.postMessage({ action, id, query });
     return element;
 }
 
-function render({ root, label, nodes, edges: nextEdges }) {
+function render({ query, root, label, nodes, edges: nextEdges }) {
     const focused = document.activeElement;
     const focusedId = focused.closest('[data-id]')?.dataset.id;
     const ranks = new Map();
     const fragment = document.createDocumentFragment();
     cards.clear();
-    document.querySelector('h1').textContent = `${label} of ${nodes.find(node => node.id === root).name}`;
+    document.querySelector('#empty').hidden = nodes.length > 0;
 
     for (const node of nodes) {
         if (!ranks.has(node.rank)) ranks.set(node.rank, []);
@@ -71,22 +71,22 @@ function render({ root, label, nodes, edges: nextEdges }) {
             const card = document.createElement('article');
             card.dataset.id = node.id;
             if (node.id === root) card.classList.add('root');
-            const name = button(node.name, 'open', node.id);
+            card.title = node.detail;
+            const name = button(node.name, 'open', node.id, query);
             name.className = 'function';
-            name.title = `Open ${node.name} in source`;
-            const location = document.createElement('div');
-            location.className = 'location';
-            location.textContent = location.title = node.detail;
-            const labels = {
-                idle: `Show ${label.toLowerCase()}`,
-                loading: 'Loading…',
-                loaded: 'Expanded',
-                empty: `No ${label.toLowerCase()}`,
-                error: 'Retry',
-            };
-            const expand = button(labels[node.status], 'expand', node.id);
-            expand.setAttribute('aria-disabled', String(node.status !== 'idle' && node.status !== 'error'));
-            card.append(name, location, expand);
+            card.append(name);
+
+            if (node.status !== 'empty') {
+                const expanded = node.status === 'expanded';
+                const loading = node.status === 'loading';
+                const toggle = button(loading ? '…' : expanded ? '−' : '+', 'toggle', node.id, query);
+                const action = loading ? 'Loading' : expanded ? 'Collapse' : 'Expand';
+                toggle.className = 'toggle';
+                toggle.setAttribute('aria-label', `${action} ${label.toLowerCase()} of ${node.name}`);
+                toggle.setAttribute('aria-expanded', String(expanded));
+                toggle.setAttribute('aria-disabled', String(loading));
+                card.append(toggle);
+            }
             column.append(card);
             cards.set(node.id, card);
         }
@@ -97,7 +97,7 @@ function render({ root, label, nodes, edges: nextEdges }) {
     edges = nextEdges;
     if (focusedId && cards.has(focusedId)) {
         const index = focused.classList.contains('function') ? 0 : 1;
-        cards.get(focusedId).querySelectorAll('button')[index].focus({ preventScroll: true });
+        cards.get(focusedId).querySelectorAll('button')[index]?.focus({ preventScroll: true });
     }
     drawEdges();
 }
