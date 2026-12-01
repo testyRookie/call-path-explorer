@@ -1,10 +1,10 @@
 # 项目进度
 
-## v0.1.0
+## v0.2.0
 
-- [x] 从编辑器光标准备函数调用层级，提供 caller 和 callee 两个命令。
-- [x] 在资源管理器中按层展开调用关系，支持跳转到函数位置。
-- [x] 增加 Extension Development Host 启动配置和验收样例。
+- [x] 使用编辑器旁的有向调用图展示 caller 和 callee。
+- [x] 合并重复函数节点和调用边，保留递归调用边。
+- [x] 支持逐节点查询和源码跳转。
 - [ ] 在装有 clangd 的 Extension Development Host 上执行 README 中的验收步骤。
 - [ ] 验证 Microsoft C/C++ 后端各查询方向的支持情况。
 

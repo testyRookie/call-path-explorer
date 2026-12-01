@@ -1,6 +1,6 @@
 # Caller Explorer
 
-Caller Explorer 在 VS Code 的资源管理器中显示 C/C++ 函数的调用树。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。展开节点可以继续查询下一层，点击节点可以跳转到语言服务返回的函数位置。
+Caller Explorer 在 VS Code 的编辑器旁显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。箭头始终从调用者指向被调用者。点击节点上的查询按钮会添加相邻函数和调用边。多条路径中的同一个函数共享节点，递归调用显示为回边。点击函数名可以跳转到源码。
 
 ## 运行
 
@@ -14,9 +14,9 @@ Caller Explorer 在 VS Code 的资源管理器中显示 C/C++ 函数的调用树
 
 | 操作 | 预期结果 |
 | --- | --- |
-| 在 `middle` 上运行 **Show Callers** | 显示 `middle → top`，展开 `top` 后显示 `main` |
+| 在 `middle` 上运行 **Show Callers** | 显示 `top → middle`，在 `top` 上点击 **Show callers** 后显示 `main → top → middle` |
 | 在 `middle` 上运行 **Show Callees** | 显示 `middle → leaf` |
-| 点击 `leaf` | 跳到 `leaf` 的函数位置 |
+| 点击函数名 `leaf` | 跳到 `leaf` 的函数位置 |
 | 在空白行运行任一命令 | 无调用层级时显示提示 |
 
 开发进度见 [PROJECT.md](PROJECT.md)。
