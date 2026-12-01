@@ -1,0 +1,29 @@
+{
+  "name": "caller-explorer",
+  "displayName": "Caller Explorer",
+  "description": "Explore incoming and outgoing C/C++ calls using VS Code call hierarchy providers.",
+  "version": "0.1.0",
+  "publisher": "caller-explorer",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "scripts": { "check": "node --check extension.js" },
+  "contributes": {
+    "commands": [
+      { "command": "callerExplorer.incoming", "title": "Show Callers", "category": "Caller Explorer" },
+      { "command": "callerExplorer.outgoing", "title": "Show Callees", "category": "Caller Explorer" },
+      { "command": "callerExplorer.openDefinition", "title": "Open Function Definition", "category": "Caller Explorer" }
+    ],
+    "views": {
+      "explorer": [{ "id": "callerExplorer.calls", "name": "Caller Explorer" }]
+    },
+    "viewsWelcome": [{ "view": "callerExplorer.calls", "contents": "Place the cursor on a function in a C/C++ editor.\n[Show Callers](command:callerExplorer.incoming)\n[Show Callees](command:callerExplorer.outgoing)" }],
+    "menus": {
+      "editor/context": [
+        { "command": "callerExplorer.incoming", "when": "editorLangId == c || editorLangId == cpp", "group": "navigation@20" },
+        { "command": "callerExplorer.outgoing", "when": "editorLangId == c || editorLangId == cpp", "group": "navigation@21" }
+      ],
+      "commandPalette": [{ "command": "callerExplorer.openDefinition", "when": "false" }]
+    }
+  }
+}
