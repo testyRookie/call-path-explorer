@@ -44,14 +44,14 @@
     "viewsContainers": {
       "panel": [
         {
-          "id": "callerExplorer.panel",
+          "id": "caller-explorer-panel",
           "title": "Caller Explorer",
           "icon": "media/panel.svg"
         }
       ]
     },
     "views": {
-      "callerExplorer.panel": [
+      "caller-explorer-panel": [
         {
           "id": "callerExplorer.graph",
           "type": "webview",
