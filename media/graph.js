@@ -67,12 +67,15 @@ function drawEdges() {
         const y1 = source.top + source.height * port - bounds.top;
         const y2 = target.top + target.height / 2 - bounds.top;
         const elbow = x1 + 12 + lane * 8;
+        const radius = Math.max(0, Math.min(7, (x2 - elbow) / 2, Math.abs(y2 - y1) / 2));
 
         context.beginPath();
         context.setLineDash(recursive ? [4, 3] : []);
         context.moveTo(x1, y1);
-        context.lineTo(elbow, y1);
-        context.lineTo(elbow, y2);
+        if (radius > 0) {
+            context.arcTo(elbow, y1, elbow, y2, radius);
+            context.arcTo(elbow, y2, x2, y2, radius);
+        }
         context.lineTo(x2, y2);
         context.stroke();
 
