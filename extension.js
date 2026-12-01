@@ -9,44 +9,100 @@ function location(item) {
     return `${vscode.workspace.asRelativePath(item.uri)}:${item.selectionRange.start.line + 1}`;
 }
 
+function layout(nodes, edges) {
+    const outgoing = new Map(nodes.map(node => [node.id, []]));
+    for (const edge of edges) outgoing.get(edge.from).push(edge);
+    const visiting = new Set();
+    const visited = new Set();
+    const order = [];
+
+    function visit(id) {
+        visiting.add(id);
+        for (const edge of outgoing.get(id)) {
+            if (visiting.has(edge.to)) edge.back = true;
+            else if (!visited.has(edge.to)) visit(edge.to);
+        }
+        visiting.delete(id);
+        visited.add(id);
+        order.push(id);
+    }
+
+    for (const node of nodes) {
+        if (!visited.has(node.id)) visit(node.id);
+    }
+    const ranks = new Map(nodes.map(node => [node.id, 0]));
+    for (const id of order.reverse()) {
+        for (const edge of outgoing.get(id)) {
+            if (!edge.back) ranks.set(edge.to, Math.max(ranks.get(edge.to), ranks.get(id) + 1));
+        }
+    }
+    return ranks;
+}
+
 function createGraph(item, direction, editorColumn, query, render) {
     const nodes = new Map();
+    const locations = new Map();
+
+    function addLocation(uri, range) {
+        const id = JSON.stringify([uri.toString(), range.start.line, range.start.character]);
+        if (!locations.has(id)) locations.set(id, { uri, range });
+        return id;
+    }
 
     function addNode(candidate) {
         const { start, end } = candidate.selectionRange;
         const id = JSON.stringify([candidate.uri.toString(), start.line, start.character, end.line, end.character, candidate.name]);
-        if (!nodes.has(id)) nodes.set(id, { id, item: candidate, status: 'idle', neighbors: [] });
+        if (!nodes.has(id)) nodes.set(id, { id, item: candidate, status: 'idle', neighbors: new Map() });
         return nodes.get(id);
     }
 
     const root = addNode(item);
 
     function snapshot() {
-        const visible = [{ node: root, rank: 0 }];
-        const seen = new Set([root.id]);
+        const visible = [root];
+        const sites = new Map([[root.id, new Set()]]);
         const edges = [];
-        for (const { node, rank } of visible) {
+        for (const node of visible) {
             if (node.status !== 'expanded') continue;
-            for (const neighbor of node.neighbors) {
-                edges.push(direction.step < 0 ? [neighbor.id, node.id] : [node.id, neighbor.id]);
-                if (seen.has(neighbor.id)) continue;
-                seen.add(neighbor.id);
-                visible.push({ node: neighbor, rank: rank + direction.step });
+            for (const [neighbor, callSites] of node.neighbors) {
+                const [caller, callee] = direction.step < 0 ? [neighbor, node] : [node, neighbor];
+                edges.push({ from: caller.id, to: callee.id });
+                if (!sites.has(neighbor.id)) {
+                    sites.set(neighbor.id, new Set());
+                    visible.push(neighbor);
+                }
+                for (const id of callSites) sites.get(neighbor.id).add(id);
             }
         }
+        const ranks = layout(visible, edges);
         return {
             query, root: root.id, label: direction.label, edges,
-            nodes: visible.map(({ node, rank }) => ({
-                id: node.id, rank, status: node.status,
-                name: node.item.name, detail: location(node.item),
+            nodes: visible.map(node => ({
+                id: node.id, rank: ranks.get(node.id), status: node.status,
+                name: node.item.name, detail: location(node.item), files: filesFor(node, sites.get(node.id)),
             })),
         };
+    }
+
+    function filesFor(node, sites) {
+        const files = new Map();
+        const ids = sites.size ? sites : [addLocation(node.item.uri, node.item.selectionRange)];
+        for (const id of ids) {
+            const { uri, range } = locations.get(id);
+            const key = uri.toString();
+            if (!files.has(key)) files.set(key, { path: vscode.workspace.asRelativePath(uri), points: [] });
+            files.get(key).points.push({ id, line: range.start.line + 1, column: range.start.character + 1 });
+        }
+        for (const { points } of files.values()) {
+            points.sort((a, b) => a.line - b.line || a.column - b.column);
+        }
+        return Array.from(files.values());
     }
 
     async function toggle(id) {
         const node = nodes.get(id);
         if (!node || node.status === 'loading' || node.status === 'empty') return;
-        if (node.neighbors.length) {
+        if (node.neighbors.size) {
             node.status = node.status === 'expanded' ? 'collapsed' : 'expanded';
             render();
             return;
@@ -55,8 +111,17 @@ function createGraph(item, direction, editorColumn, query, render) {
         render();
         try {
             const calls = await vscode.commands.executeCommand(direction.command, node.item);
-            node.neighbors = Array.from(new Set((calls ?? []).map(call => addNode(call[direction.target]))));
-            node.status = node.neighbors.length ? 'expanded' : 'empty';
+            const neighbors = new Map();
+            for (const call of calls ?? []) {
+                const neighbor = addNode(call[direction.target]);
+                const callerUri = direction.step < 0 ? call.from.uri : node.item.uri;
+                if (!neighbors.has(neighbor)) neighbors.set(neighbor, new Set());
+                for (const range of call.fromRanges ?? []) {
+                    neighbors.get(neighbor).add(addLocation(callerUri, range));
+                }
+            }
+            node.neighbors = neighbors;
+            node.status = neighbors.size ? 'expanded' : 'empty';
         } catch (error) {
             node.status = 'error';
             vscode.window.showErrorMessage(`Caller Explorer could not load calls: ${error.message ?? error}`);
@@ -67,12 +132,13 @@ function createGraph(item, direction, editorColumn, query, render) {
     return {
         query, snapshot, toggle,
         expandRoot: () => toggle(root.id),
-        async open(id) {
-            const node = nodes.get(id);
-            if (!node) return;
+        async open(id, site) {
+            const item = nodes.get(id)?.item;
+            const target = site ? locations.get(site) : item && { uri: item.uri, range: item.selectionRange };
+            if (!target) return;
             try {
-                await vscode.window.showTextDocument(node.item.uri, {
-                    viewColumn: editorColumn, selection: node.item.selectionRange, preview: true,
+                await vscode.window.showTextDocument(target.uri, {
+                    viewColumn: editorColumn, selection: target.range, preview: true,
                 });
             } catch (error) {
                 vscode.window.showErrorMessage(`Caller Explorer could not open the function: ${error.message ?? error}`);
@@ -130,7 +196,7 @@ function activate(context) {
                 }
                 if (!graph || message?.query !== graph.query) return;
                 if (message.action === 'toggle') await graph.toggle(message.id);
-                if (message.action === 'open') await graph.open(message.id);
+                if (message.action === 'open') await graph.open(message.id, message.site);
             });
             resolvedView.onDidDispose(() => {
                 messages.dispose();
