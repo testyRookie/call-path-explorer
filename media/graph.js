@@ -142,7 +142,8 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
                 row.append(file);
                 for (const { id, line, column } of points) {
                     const repeatedLine = points.some(point => point.line === line && point.id !== id);
-                    const link = button(repeatedLine ? `${line}:${column}` : String(line), 'open', node.id, query, id);
+                    const label = repeatedLine ? `Line ${line}, column ${column}` : `Line ${line}`;
+                    const link = button(label, 'open', node.id, query, id);
                     link.className = 'line';
                     link.dataset.site = id;
                     link.title = `${path}:${line}:${column}`;
