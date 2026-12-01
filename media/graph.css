@@ -38,6 +38,12 @@ article {
 
 article.root { border-color: var(--vscode-focusBorder); }
 
+article.highlighted {
+    background: var(--vscode-list-inactiveSelectionBackground);
+    outline: 2px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
 .node-heading {
     display: flex;
     align-items: baseline;

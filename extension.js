@@ -9,7 +9,7 @@ function location(item) {
     return `${vscode.workspace.asRelativePath(item.uri)}:${item.selectionRange.start.line + 1}`;
 }
 
-function createGraph(item, direction, editorColumn, query, render) {
+function createGraph(item, direction, editorColumn, query, render, highlightFunction) {
     const nodes = new Map();
     const locations = new Map();
     let nextId = 0;
@@ -116,6 +116,7 @@ function createGraph(item, direction, editorColumn, query, render) {
                 await vscode.window.showTextDocument(target.uri, {
                     viewColumn: editorColumn, selection: target.range, preview: true,
                 });
+                if (!site) highlightFunction(item);
             } catch (error) {
                 vscode.window.showErrorMessage(`Call Path Explorer could not open the function: ${error.message ?? error}`);
             }
@@ -155,6 +156,25 @@ function activate(context) {
     let view;
     let graph;
     let ready = false;
+    let highlightedFunction;
+    const functionHighlight = vscode.window.createTextEditorDecorationType({
+        backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
+        borderColor: new vscode.ThemeColor('editor.findMatchBorder'),
+        borderStyle: 'solid',
+        borderWidth: '1px',
+    });
+
+    function updateHighlights() {
+        for (const editor of vscode.window.visibleTextEditors) {
+            const matches = highlightedFunction?.uri.toString() === editor.document.uri.toString();
+            editor.setDecorations(functionHighlight, matches ? [highlightedFunction.selectionRange] : []);
+        }
+    }
+
+    function highlightFunction(item) {
+        highlightedFunction = item;
+        updateHighlights();
+    }
 
     function render() {
         if (ready) void view.webview.postMessage(graph?.snapshot() ?? { nodes: [], edges: [] });
@@ -214,8 +234,9 @@ function activate(context) {
             }
             const current = createGraph(item, directions[direction], editor.viewColumn, query, () => {
                 if (graph === current) render();
-            });
+            }, highlightFunction);
             graph = current;
+            highlightFunction(item);
             await vscode.commands.executeCommand('callerExplorer.graph.focus');
             if (graph === current) {
                 render();
@@ -229,6 +250,8 @@ function activate(context) {
     }
 
     context.subscriptions.push(
+        functionHighlight,
+        vscode.window.onDidChangeVisibleTextEditors(updateHighlights),
         vscode.window.registerWebviewViewProvider('callerExplorer.graph', provider),
         vscode.commands.registerCommand('callerExplorer.incoming', () => showCalls('incoming')),
         vscode.commands.registerCommand('callerExplorer.outgoing', () => showCalls('outgoing')),

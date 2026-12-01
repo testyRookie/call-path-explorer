@@ -5,6 +5,7 @@ const canvas = document.querySelector('canvas');
 const context = canvas.getContext('2d');
 const cards = new Map();
 let edges = [];
+let highlighted = vscode.getState();
 
 function layout() {
     const children = new Map(Array.from(cards.keys(), id => [id, []]));
@@ -116,6 +117,15 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
             const card = document.createElement('article');
             card.dataset.id = node.id;
             if (node.id === root) card.classList.add('root');
+            card.classList.toggle('highlighted', highlighted?.query === query && highlighted.id === node.id);
+            card.addEventListener('contextmenu', event => {
+                event.preventDefault();
+                const wasHighlighted = card.classList.contains('highlighted');
+                for (const other of cards.values()) other.classList.remove('highlighted');
+                highlighted = wasHighlighted ? null : { query, id: node.id };
+                card.classList.toggle('highlighted', !wasHighlighted);
+                vscode.setState(highlighted);
+            });
             card.title = node.recursive ? ` (recursive call)` : node.detail;
             const name = button(node.name, 'open', node.id, query);
             name.className = 'function';
