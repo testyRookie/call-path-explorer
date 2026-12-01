@@ -1,12 +1,12 @@
-# Caller Explorer
+# Call Path Explorer
 
-Caller Explorer 在 VS Code 的底部 **Caller Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。两种查询都以选中函数为最左侧根节点，箭头从左向右表示查询路径。Caller 模式向右显示调用者，Callee 模式向右显示被调用者。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。节点首行显示函数名，下方按文件分组列出调用点，每个调用点独占一行。点击行号跳转到对应调用处，同一行有多个调用时会显示列号。根节点及缺少调用点的节点显示函数位置。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。不同路径中的同一函数各自显示。同一分支遇到递归时以虚线指向末端节点。点击函数名可以跳转到源码。
+Call Path Explorer 在 VS Code 的底部 **Call Path Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。两种查询都以选中函数为最左侧根节点，箭头从左向右表示查询路径。Caller 模式向右显示调用者，Callee 模式向右显示被调用者。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。节点首行显示函数名，下方按文件分组列出调用点，每个调用点独占一行。点击行号跳转到对应调用处，同一行有多个调用时会显示列号。根节点及缺少调用点的节点显示函数位置。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。不同路径中的同一函数各自显示。同一分支遇到递归时以虚线指向末端节点。点击函数名可以跳转到源码。
 
 ## 运行
 
 1. 使用 VS Code 1.85 或更新版本打开本仓库。安装 [vscode-clangd](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd)，并确保扩展能找到 clangd 可执行文件。
-2. 按 `F5`，选择 **Run Caller Explorer**。在新开的 Extension Development Host 中打开 `call_chain.cpp`。
-3. 将光标放在 `middle` 的函数定义上，右键选择 **Show Callers** 或 **Show Callees**。也可以从命令面板运行 `Caller Explorer: Show Callers` 和 `Caller Explorer: Show Callees`。
+2. 按 `F5`，选择 **Run Call Path Explorer**。在新开的 Extension Development Host 中打开 `call_chain.cpp`。
+3. 将光标放在 `middle` 的函数定义上，右键选择 **Show Callers** 或 **Show Callees**。也可以从命令面板运行 `Call Path Explorer: Show Callers` 和 `Call Path Explorer: Show Callees`。
 
 插件使用 VS Code 的 Call Hierarchy API。Microsoft C/C++ 等扩展可以在为当前文件提供相应调用层级时接入，实际结果取决于语言服务。首版没有集成 cscope。对使用自定义包含路径或编译参数的项目，请按 clangd 的项目配置提供 `compile_commands.json`。
 

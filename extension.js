@@ -100,7 +100,7 @@ function createGraph(item, direction, editorColumn, query, render) {
             node.status = node.children.length ? 'expanded' : 'empty';
         } catch (error) {
             node.status = 'error';
-            vscode.window.showErrorMessage(`Caller Explorer could not load calls: ${error.message ?? error}`);
+            vscode.window.showErrorMessage(`Call Path Explorer could not load calls: ${error.message ?? error}`);
         }
         render();
     }
@@ -117,7 +117,7 @@ function createGraph(item, direction, editorColumn, query, render) {
                     viewColumn: editorColumn, selection: target.range, preview: true,
                 });
             } catch (error) {
-                vscode.window.showErrorMessage(`Caller Explorer could not open the function: ${error.message ?? error}`);
+                vscode.window.showErrorMessage(`Call Path Explorer could not open the function: ${error.message ?? error}`);
             }
         },
     };
@@ -223,7 +223,7 @@ function activate(context) {
             }
         } catch (error) {
             if (query === latestQuery) {
-                vscode.window.showErrorMessage(`Caller Explorer could not open the call hierarchy: ${error.message ?? error}`);
+                vscode.window.showErrorMessage(`Call Path Explorer could not open the call hierarchy: ${error.message ?? error}`);
             }
         }
     }

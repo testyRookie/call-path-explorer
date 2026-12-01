@@ -1,6 +1,6 @@
 {
-  "name": "caller-explorer",
-  "displayName": "Caller Explorer",
+  "name": "call-path-explorer",
+  "displayName": "Call Path Explorer",
   "description": "Explore incoming and outgoing C/C++ calls using VS Code call hierarchy providers.",
   "version": "0.3.0",
   "publisher": "caller-explorer",
@@ -19,12 +19,12 @@
       {
         "command": "callerExplorer.incoming",
         "title": "Show Callers",
-        "category": "Caller Explorer"
+        "category": "Call Path Explorer"
       },
       {
         "command": "callerExplorer.outgoing",
         "title": "Show Callees",
-        "category": "Caller Explorer"
+        "category": "Call Path Explorer"
       }
     ],
     "menus": {
@@ -45,7 +45,7 @@
       "panel": [
         {
           "id": "caller-explorer-panel",
-          "title": "Caller Explorer",
+          "title": "Call Path Explorer",
           "icon": "media/panel.svg"
         }
       ]
