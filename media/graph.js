@@ -6,6 +6,49 @@ const context = canvas.getContext('2d');
 const cards = new Map();
 let edges = [];
 
+function layout() {
+    const children = new Map(Array.from(cards.keys(), id => [id, []]));
+    const lanes = new Map();
+    for (const edge of edges) {
+        children.get(edge.from).push(edge.to);
+        const column = cards.get(edge.from).parentElement;
+        if (!lanes.has(column)) lanes.set(column, []);
+        lanes.get(column).push(edge);
+    }
+    for (const column of columns.children) {
+        const routes = lanes.get(column) ?? [];
+        column.style.marginInlineEnd = routes.length ? `${Math.max(48, 28 + routes.length * 8)}px` : '';
+        routes.forEach((edge, index) => {
+            const siblings = children.get(edge.from);
+            edge.lane = index;
+            edge.port = (siblings.indexOf(edge.to) + 1) / (siblings.length + 1);
+        });
+    }
+
+    const positions = new Map();
+    function place(id, top) {
+        const height = cards.get(id).offsetHeight;
+        const branch = children.get(id);
+        let bottom = top;
+        for (const child of branch) bottom = place(child, bottom) + 12;
+        const span = branch.length ? Math.max(height, bottom - top - 12) : height;
+        positions.set(id, top + (span - height) / 2);
+        return top + span;
+    }
+
+    if (!cards.size) return;
+    const height = place(cards.keys().next().value, 0);
+    for (const column of columns.children) {
+        let bottom = 0;
+        for (const card of column.children) {
+            const top = positions.get(card.dataset.id);
+            card.style.marginBlockStart = `${top - bottom}px`;
+            bottom = top + card.offsetHeight;
+        }
+        column.style.minHeight = `${height}px`;
+    }
+}
+
 function drawEdges() {
     const scale = window.devicePixelRatio || 1;
     const bounds = graph.getBoundingClientRect();
@@ -16,14 +59,14 @@ function drawEdges() {
     context.strokeStyle = context.fillStyle = theme.getPropertyValue('--vscode-editor-foreground');
     context.lineWidth = 1.5;
 
-    for (const { from, to, recursive } of edges) {
+    for (const { from, to, recursive, lane, port } of edges) {
         const source = cards.get(from).getBoundingClientRect();
         const target = cards.get(to).getBoundingClientRect();
         const x1 = source.right - bounds.left;
         const x2 = target.left - bounds.left;
-        const y1 = source.top + source.height / 2 - bounds.top;
+        const y1 = source.top + source.height * port - bounds.top;
         const y2 = target.top + target.height / 2 - bounds.top;
-        const elbow = (x1 + x2) / 2;
+        const elbow = x1 + 12 + lane * 8;
 
         context.beginPath();
         context.setLineDash(recursive ? [4, 3] : []);
@@ -122,6 +165,7 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
         );
         (replacement ?? card.querySelector('.function'))?.focus({ preventScroll: true });
     }
+    layout();
     drawEdges();
 }
 

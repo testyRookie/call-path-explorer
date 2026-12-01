@@ -15,13 +15,21 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events
     position: relative;
     display: flex;
     align-items: start;
-    gap: 48px;
     padding: 12px 48px;
+    width: max-content;
+    margin-inline: auto;
 }
 
-.column { display: grid; gap: 8px; width: max-content; min-width: 96px; max-width: 240px; }
+.column {
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    min-width: 96px;
+    max-width: 240px;
+}
 
 article {
+    flex: none;
     padding: 3px 5px;
     border: 1px solid var(--vscode-widget-border, var(--vscode-descriptionForeground));
     border-radius: 6px;
