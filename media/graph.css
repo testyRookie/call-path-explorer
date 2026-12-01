@@ -39,9 +39,16 @@ article {
 article.root { border-color: var(--vscode-focusBorder); }
 
 article.highlighted {
-    background: var(--vscode-list-inactiveSelectionBackground);
-    outline: 2px solid var(--vscode-focusBorder);
+    --node-highlight: #ffbf47;
+    background: color-mix(in srgb, var(--node-highlight) 18%, var(--vscode-sideBar-background));
+    border-color: var(--node-highlight);
+    outline: 2px solid var(--node-highlight);
     outline-offset: 1px;
+}
+
+body.vscode-light article.highlighted,
+body.vscode-high-contrast-light article.highlighted {
+    --node-highlight: #a65300;
 }
 
 .node-menu {
