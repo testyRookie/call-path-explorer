@@ -23,12 +23,14 @@ function drawEdges() {
         const x2 = target.left - bounds.left;
         const y1 = source.top + source.height / 2 - bounds.top;
         const y2 = target.top + target.height / 2 - bounds.top;
-        const bend = (x2 - x1) / 2;
+        const elbow = (x1 + x2) / 2;
 
         context.beginPath();
         context.setLineDash(recursive ? [4, 3] : []);
         context.moveTo(x1, y1);
-        context.bezierCurveTo(x1 + bend, y1, x2 - bend, y2, x2, y2);
+        context.lineTo(elbow, y1);
+        context.lineTo(elbow, y2);
+        context.lineTo(x2, y2);
         context.stroke();
 
         context.beginPath();
