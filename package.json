@@ -3,7 +3,8 @@
   "displayName": "Call Path Explorer",
   "description": "Explore incoming and outgoing C/C++ calls using VS Code call hierarchy providers.",
   "version": "0.3.0",
-  "publisher": "caller-explorer",
+  "publisher": "LastLamp-feng",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
   },
