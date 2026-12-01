@@ -1,47 +1,18 @@
 const vscode = require('vscode');
 
 const directions = {
-    incoming: { command: 'vscode.provideIncomingCalls', target: 'from', label: 'Callers', step: -1 },
-    outgoing: { command: 'vscode.provideOutgoingCalls', target: 'to', label: 'Callees', step: 1 },
+    incoming: { command: 'vscode.provideIncomingCalls', target: 'from', label: 'Callers' },
+    outgoing: { command: 'vscode.provideOutgoingCalls', target: 'to', label: 'Callees' },
 };
 
 function location(item) {
     return `${vscode.workspace.asRelativePath(item.uri)}:${item.selectionRange.start.line + 1}`;
 }
 
-function layout(nodes, edges) {
-    const outgoing = new Map(nodes.map(node => [node.id, []]));
-    for (const edge of edges) outgoing.get(edge.from).push(edge);
-    const visiting = new Set();
-    const visited = new Set();
-    const order = [];
-
-    function visit(id) {
-        visiting.add(id);
-        for (const edge of outgoing.get(id)) {
-            if (visiting.has(edge.to)) edge.back = true;
-            else if (!visited.has(edge.to)) visit(edge.to);
-        }
-        visiting.delete(id);
-        visited.add(id);
-        order.push(id);
-    }
-
-    for (const node of nodes) {
-        if (!visited.has(node.id)) visit(node.id);
-    }
-    const ranks = new Map(nodes.map(node => [node.id, 0]));
-    for (const id of order.reverse()) {
-        for (const edge of outgoing.get(id)) {
-            if (!edge.back) ranks.set(edge.to, Math.max(ranks.get(edge.to), ranks.get(id) + 1));
-        }
-    }
-    return ranks;
-}
-
 function createGraph(item, direction, editorColumn, query, render) {
     const nodes = new Map();
     const locations = new Map();
+    let nextId = 0;
 
     function addLocation(uri, range) {
         const id = JSON.stringify([uri.toString(), range.start.line, range.start.character]);
@@ -49,37 +20,41 @@ function createGraph(item, direction, editorColumn, query, render) {
         return id;
     }
 
-    function addNode(candidate) {
+    function functionKey(candidate) {
         const { start, end } = candidate.selectionRange;
-        const id = JSON.stringify([candidate.uri.toString(), start.line, start.character, end.line, end.character, candidate.name]);
-        if (!nodes.has(id)) nodes.set(id, { id, item: candidate, status: 'idle', neighbors: new Map() });
-        return nodes.get(id);
+        return JSON.stringify([candidate.uri.toString(), start.line, start.character, end.line, end.character, candidate.name]);
+    }
+
+    function addNode(candidate, parent, sites = new Set()) {
+        const key = functionKey(candidate);
+        const ancestors = new Set(parent?.ancestors);
+        const recursive = ancestors.has(key);
+        ancestors.add(key);
+        const node = {
+            id: String(nextId++), item: candidate, ancestors, recursive, sites,
+            status: recursive ? 'empty' : 'idle', children: [],
+        };
+        nodes.set(node.id, node);
+        return node;
     }
 
     const root = addNode(item);
 
     function snapshot() {
-        const visible = [root];
-        const sites = new Map([[root.id, new Set()]]);
+        const visible = [{ node: root, rank: 0 }];
         const edges = [];
-        for (const node of visible) {
+        for (const { node, rank } of visible) {
             if (node.status !== 'expanded') continue;
-            for (const [neighbor, callSites] of node.neighbors) {
-                const [caller, callee] = direction.step < 0 ? [neighbor, node] : [node, neighbor];
-                edges.push({ from: caller.id, to: callee.id });
-                if (!sites.has(neighbor.id)) {
-                    sites.set(neighbor.id, new Set());
-                    visible.push(neighbor);
-                }
-                for (const id of callSites) sites.get(neighbor.id).add(id);
+            for (const child of node.children) {
+                edges.push({ from: node.id, to: child.id, recursive: child.recursive });
+                visible.push({ node: child, rank: rank + 1 });
             }
         }
-        const ranks = layout(visible, edges);
         return {
             query, root: root.id, label: direction.label, edges,
-            nodes: visible.map(node => ({
-                id: node.id, rank: ranks.get(node.id), status: node.status,
-                name: node.item.name, detail: location(node.item), files: filesFor(node, sites.get(node.id)),
+            nodes: visible.map(({ node, rank }) => ({
+                id: node.id, rank, status: node.status, recursive: node.recursive,
+                name: node.item.name, detail: location(node.item), files: filesFor(node, node.sites),
             })),
         };
     }
@@ -102,7 +77,7 @@ function createGraph(item, direction, editorColumn, query, render) {
     async function toggle(id) {
         const node = nodes.get(id);
         if (!node || node.status === 'loading' || node.status === 'empty') return;
-        if (node.neighbors.size) {
+        if (node.children.length) {
             node.status = node.status === 'expanded' ? 'collapsed' : 'expanded';
             render();
             return;
@@ -111,17 +86,18 @@ function createGraph(item, direction, editorColumn, query, render) {
         render();
         try {
             const calls = await vscode.commands.executeCommand(direction.command, node.item);
-            const neighbors = new Map();
+            const children = new Map();
             for (const call of calls ?? []) {
-                const neighbor = addNode(call[direction.target]);
-                const callerUri = direction.step < 0 ? call.from.uri : node.item.uri;
-                if (!neighbors.has(neighbor)) neighbors.set(neighbor, new Set());
+                const candidate = call[direction.target];
+                const callerUri = direction.target === 'from' ? candidate.uri : node.item.uri;
+                const key = functionKey(candidate);
+                if (!children.has(key)) children.set(key, { candidate, sites: new Set() });
                 for (const range of call.fromRanges ?? []) {
-                    neighbors.get(neighbor).add(addLocation(callerUri, range));
+                    children.get(key).sites.add(addLocation(callerUri, range));
                 }
             }
-            node.neighbors = neighbors;
-            node.status = neighbors.size ? 'expanded' : 'empty';
+            node.children = Array.from(children.values(), ({ candidate, sites }) => addNode(candidate, node, sites));
+            node.status = node.children.length ? 'expanded' : 'empty';
         } catch (error) {
             node.status = 'error';
             vscode.window.showErrorMessage(`Caller Explorer could not load calls: ${error.message ?? error}`);

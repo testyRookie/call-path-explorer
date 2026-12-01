@@ -16,29 +16,25 @@ function drawEdges() {
     context.strokeStyle = context.fillStyle = theme.getPropertyValue('--vscode-editor-foreground');
     context.lineWidth = 1.5;
 
-    for (const { from, to, back } of edges) {
+    for (const { from, to, recursive } of edges) {
         const source = cards.get(from).getBoundingClientRect();
         const target = cards.get(to).getBoundingClientRect();
-        const sameColumn = Math.abs(source.left - target.left) < 1;
-        const forward = source.left < target.left;
-        const exit = forward || sameColumn ? 1 : -1;
-        const entry = forward ? 1 : -1;
-        const x1 = (exit === 1 ? source.right : source.left) - bounds.left;
-        const x2 = (entry === 1 ? target.left : target.right) - bounds.left;
-        const y1 = source.top + source.height * 0.42 - bounds.top;
-        const y2 = target.top + target.height * 0.58 - bounds.top;
-        const bend = sameColumn ? 42 : Math.max(18, Math.abs(x2 - x1) / 2);
+        const x1 = source.right - bounds.left;
+        const x2 = target.left - bounds.left;
+        const y1 = source.top + source.height / 2 - bounds.top;
+        const y2 = target.top + target.height / 2 - bounds.top;
+        const bend = (x2 - x1) / 2;
 
         context.beginPath();
-        context.setLineDash(back ? [4, 3] : []);
+        context.setLineDash(recursive ? [4, 3] : []);
         context.moveTo(x1, y1);
-        context.bezierCurveTo(x1 + exit * bend, y1, x2 - entry * bend, y2, x2, y2);
+        context.bezierCurveTo(x1 + bend, y1, x2 - bend, y2, x2, y2);
         context.stroke();
 
         context.beginPath();
         context.moveTo(x2, y2);
-        context.lineTo(x2 - entry * 9, y2 - 4);
-        context.lineTo(x2 - entry * 9, y2 + 4);
+        context.lineTo(x2 - 9, y2 - 4);
+        context.lineTo(x2 - 9, y2 + 4);
         context.closePath();
         context.fill();
     }
@@ -72,7 +68,7 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
             const card = document.createElement('article');
             card.dataset.id = node.id;
             if (node.id === root) card.classList.add('root');
-            card.title = node.detail;
+            card.title = node.recursive ? ` (recursive call)` : node.detail;
             const name = button(node.name, 'open', node.id, query);
             name.className = 'function';
             const heading = document.createElement('div');

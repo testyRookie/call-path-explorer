@@ -1,6 +1,6 @@
 # Caller Explorer
 
-Caller Explorer 在 VS Code 的底部 **Caller Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。两种查询都按调用者在左、被调用者在右布局，递归形成的回边用虚线显示。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。节点首行显示函数名，下方按文件列出调用点。点击行号跳转到对应调用处，同一行有多个调用时会显示列号。根节点及缺少调用点的节点显示函数位置。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。多条路径中的同一个函数共享节点，递归调用显示为回边。点击函数名可以跳转到源码。
+Caller Explorer 在 VS Code 的底部 **Caller Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。两种查询都以选中函数为最左侧根节点，箭头从左向右表示查询路径。Caller 模式向右显示调用者，Callee 模式向右显示被调用者。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。节点首行显示函数名，下方按文件列出调用点。点击行号跳转到对应调用处，同一行有多个调用时会显示列号。根节点及缺少调用点的节点显示函数位置。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。不同路径中的同一函数各自显示。同一分支遇到递归时以虚线指向末端节点。点击函数名可以跳转到源码。
 
 ## 运行
 
@@ -14,10 +14,10 @@ Caller Explorer 在 VS Code 的底部 **Caller Explorer** 面板中显示 C/C++ 
 
 | 操作 | 预期结果 |
 | --- | --- |
-| 在 `middle` 上运行 **Show Callers** | 显示 `top → middle`，在 `top` 上点击 `+` 后显示 `main → top → middle` |
+| 在 `middle` 上运行 **Show Callers** | 显示 `middle → top`，在 `top` 上点击 `+` 后显示 `middle → top → main` |
 | 在 `middle` 上运行 **Show Callees** | 显示 `middle → leaf` |
 | 点击 `middle` 上的 `−`，再点 `+` | 隐藏调用边和分支，再恢复已展开的关系 |
-| 在 `topper` 上运行 **Show Callees**，并展开 `middle` | `middle` 始终在 `leaf` 左侧，`leaf` 同时列出两处调用位置 |
+| 在 `topper` 上运行 **Show Callees**，并展开 `middle` | 同时显示 `topper → leaf` 和 `topper → middle → leaf`，两个 `leaf` 节点各自列出所在路径的调用点 |
 | 点击函数名 `leaf` | 跳到 `leaf` 的函数位置 |
 | 在空白行运行任一命令 | 无调用层级时显示提示 |
 
