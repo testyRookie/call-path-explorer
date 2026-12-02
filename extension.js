@@ -1,5 +1,4 @@
 const vscode = require('vscode');
-const childrenPerPage = 8;
 
 function pathPatterns(text) {
     const flags = process.platform === 'win32' ? 'i' : '';
@@ -50,7 +49,7 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         ancestors.add(key);
         const node = {
             id: String(nextId++), item: candidate, ancestors, recursive, sites,
-            status: recursive ? 'empty' : 'idle', children: [], page: 0,
+            status: recursive ? 'empty' : 'idle', children: [],
         };
         nodes.set(node.id, node);
         return node;
@@ -62,34 +61,25 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         const visible = [{ node: root, rank: 0 }];
         const edges = [];
         let hidden = 0;
-        for (const entry of visible) {
-            const { node, rank } = entry;
+        for (const { node, rank } of visible) {
             if (node.status !== 'expanded') continue;
-            const matching = node.children.filter(child => {
+            for (const child of node.children) {
                 if (direction.target === 'from') {
                     const path = vscode.workspace.asRelativePath(child.item.uri, false).replaceAll('\\', '/');
                     if ((filters.include.length && !filters.include.some(pattern => pattern.test(path)))
                         || filters.exclude.some(pattern => pattern.test(path))) {
                         hidden++;
-                        return false;
+                        continue;
                     }
                 }
-                return true;
-            });
-            const pages = Math.ceil(matching.length / childrenPerPage);
-            node.page = Math.min(node.page, Math.max(0, pages - 1));
-            const start = node.page * childrenPerPage;
-            if (pages > 1) entry.pagination = { page: node.page, pages, start, total: matching.length, end: Math.min(start + childrenPerPage, matching.length) };
-            for (const child of matching.slice(start, start + childrenPerPage)) {
                 edges.push({ from: node.id, to: child.id, recursive: child.recursive });
                 visible.push({ node: child, rank: rank + 1 });
             }
         }
         return {
             query, root: root.id, label: direction.label, edges, hidden,
-            nodes: visible.map(({ node, rank, pagination }) => ({
+            nodes: visible.map(({ node, rank }) => ({
                 id: node.id, rank, status: node.status, recursive: node.recursive,
-                pagination,
                 name: node.item.name, detail: location(node.item), files: filesFor(node, node.sites),
             })),
         };
@@ -145,12 +135,6 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         query, snapshot, toggle,
         title: `${direction.label} · ${item.name}`,
         detail: location(item),
-        changePage(id, step) {
-            const node = nodes.get(id);
-            if (!node || node.status !== 'expanded' || (step !== -1 && step !== 1)) return;
-            node.page = Math.max(0, node.page + step);
-            render();
-        },
         expandRoot: () => toggle(root.id),
         async open(id, site) {
             const item = nodes.get(id)?.item;
@@ -275,7 +259,6 @@ function activate(context) {
                 if (message.query !== activeQuery) return;
                 const graph = graphs.get(activeQuery);
                 if (message.action === 'toggle') await graph.toggle(message.id);
-                if (message.action === 'page') graph.changePage(message.id, message.site);
                 if (message.action === 'open') await graph.open(message.id, message.site);
             });
             resolvedView.onDidDispose(() => {

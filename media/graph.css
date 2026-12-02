@@ -150,19 +150,8 @@ button {
 
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-button:disabled { opacity: 0.45; cursor: default; }
 button[aria-disabled="true"] { background: transparent; color: var(--vscode-descriptionForeground); cursor: default; }
 
-.branch-pages {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-block: 4px;
-    white-space: nowrap;
-    font-size: 0.85em;
-}
-
-.branch-pages button { padding: 0 5px; }
 
 button.function {
     overflow-wrap: anywhere;

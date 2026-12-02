@@ -81,13 +81,19 @@ function drawEdges() {
         const source = cards.get(from).getBoundingClientRect();
         const x1 = source.right - offsetX;
         const y1 = source.top + source.height / 2 - offsetY;
+        let targetLeft = Infinity;
+        let top = y1;
+        let bottom = y1;
         const targets = branch.map(({ to, recursive }) => {
             const target = cards.get(to).getBoundingClientRect();
-            return { x: target.left - offsetX, y: target.top + target.height / 2 - offsetY, recursive };
+            const x = target.left - offsetX;
+            const y = target.top + target.height / 2 - offsetY;
+            targetLeft = Math.min(targetLeft, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+            return { x, y, recursive };
         });
-        const trunk = (x1 + Math.min(...targets.map(target => target.x))) / 2;
-        const top = Math.min(y1, ...targets.map(target => target.y));
-        const bottom = Math.max(y1, ...targets.map(target => target.y));
+        const trunk = (x1 + targetLeft) / 2;
         if (x1 > width || top > height || bottom < 0) continue;
 
         context.beginPath();
@@ -224,24 +230,6 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
             }
             card.append(heading);
 
-            if (node.pagination) {
-                const { page, pages, start, end, total } = node.pagination;
-                const pager = document.createElement('div');
-                pager.className = 'branch-pages';
-                const previous = button('‹', 'page', node.id, query, -1);
-                previous.className = 'page-previous';
-                previous.setAttribute('aria-label', `Previous page for ${node.name}`);
-                previous.disabled = page === 0;
-                const next = button('›', 'page', node.id, query, 1);
-                next.className = 'page-next';
-                next.setAttribute('aria-label', `Next page for ${node.name}`);
-                next.disabled = page === pages - 1;
-                const count = document.createElement('span');
-                count.textContent = `${start + 1}–${end} / ${total}`;
-                pager.append(previous, count, next);
-                card.append(pager);
-            }
-
             for (const { path, points } of node.files) {
                 const row = document.createElement('div');
                 row.className = 'call-sites';
@@ -270,7 +258,7 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
     if (focusedId && cards.has(focusedId)) {
         const card = cards.get(focusedId);
         const replacement = Array.from(card.querySelectorAll('button')).find(
-            candidate => !candidate.disabled && candidate.className === focused.className && candidate.dataset.site === focused.dataset.site,
+            candidate => candidate.className === focused.className && candidate.dataset.site === focused.dataset.site,
         );
         (replacement ?? card.querySelector('.function'))?.focus({ preventScroll: true });
     }
