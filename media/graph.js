@@ -1,11 +1,14 @@
 const vscode = acquireVsCodeApi();
+const tabs = document.querySelector('#tabs');
+const viewport = document.querySelector('#viewport');
 const graph = document.querySelector('#graph');
 const columns = document.querySelector('#columns');
 const canvas = document.querySelector('canvas');
 const context = canvas.getContext('2d');
 const cards = new Map();
 let edges = [];
-let highlighted = vscode.getState();
+const tabState = vscode.getState() ?? {};
+let activeQuery;
 const menu = document.createElement('div');
 menu.className = 'node-menu';
 menu.hidden = true;
@@ -111,12 +114,43 @@ function button(text, action, id, query, site) {
     return element;
 }
 
+function renderTabs(entries, query) {
+    const focused = document.activeElement;
+    const focusedQuery = focused.closest('[data-query]')?.dataset.query;
+    const fragment = document.createDocumentFragment();
+    for (const entry of entries) {
+        const tab = document.createElement('div');
+        tab.className = 'graph-tab';
+        tab.dataset.query = entry.query;
+        const select = button(entry.title, 'selectTab', undefined, entry.query);
+        select.title = `${entry.title} — ${entry.detail}`;
+        select.className = 'tab-select';
+        if (entry.query === query) select.setAttribute('aria-current', 'true');
+        const close = button('×', 'closeTab', undefined, entry.query);
+        close.className = 'tab-close';
+        close.title = `Close ${entry.title}`;
+        close.setAttribute('aria-label', close.title);
+        tab.append(select, close);
+        fragment.append(tab);
+    }
+    tabs.hidden = !entries.length;
+    tabs.replaceChildren(fragment);
+    if (focusedQuery !== undefined) {
+        const tab = [...tabs.children].find(entry => entry.dataset.query === focusedQuery);
+        const replacement = tab?.querySelector(`.${focused.className}`)
+            ?? tabs.querySelector('[aria-current]');
+        (replacement ?? viewport).focus({ preventScroll: true });
+    }
+    if (activeQuery !== query) {
+        tabs.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+}
+
 function render({ query, root, label, nodes, edges: nextEdges }) {
     menu.hidden = true;
-    if (highlighted?.query !== query) highlighted = { query, ids: [] };
-    const selected = new Set(highlighted?.ids ?? []);
+    const selected = new Set(tabState[query]?.ids);
     const focused = document.activeElement;
-    const focusedId = focused.closest('[data-id]')?.dataset.id;
+    const focusedId = activeQuery === query ? focused.closest('[data-id]')?.dataset.id : undefined;
     const ranks = new Map();
     const fragment = document.createDocumentFragment();
     cards.clear();
@@ -146,8 +180,8 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
                     if (selectedNow) selected.delete(node.id);
                     else selected.add(node.id);
                     card.classList.toggle('highlighted', selected.has(node.id));
-                    highlighted = { query, ids: [...selected] };
-                    vscode.setState(highlighted);
+                    tabState[query] = { ...tabState[query], ids: [...selected] };
+                    vscode.setState(tabState);
                     menu.hidden = true;
                     menu.returnFocus.focus();
                 };
@@ -232,6 +266,17 @@ filterPanel.addEventListener('input', () => {
 });
 
 window.addEventListener('message', ({ data }) => {
+    const switched = activeQuery !== data.query;
+    if (switched && activeQuery !== undefined) {
+        tabState[activeQuery] = {
+            ...tabState[activeQuery], left: viewport.scrollLeft, top: viewport.scrollTop,
+        };
+    }
+    const openQueries = new Set(data.tabs.map(tab => String(tab.query)));
+    for (const query of Object.keys(tabState)) {
+        if (!openQueries.has(query)) delete tabState[query];
+    }
+    renderTabs(data.tabs, data.query);
     if (!filtersInitialized && data.filterText) {
         includeInput.value = data.filterText.include;
         excludeInput.value = data.filterText.exclude;
@@ -240,6 +285,12 @@ window.addEventListener('message', ({ data }) => {
     filterPanel.hidden = data.label !== 'Callers';
     filterStatus.textContent = data.filterError || (data.hidden ? `${data.hidden} caller branches hidden` : '');
     render(data);
+    if (switched) {
+        activeQuery = data.query;
+        const { left = 0, top = 0 } = tabState[activeQuery] ?? {};
+        viewport.scrollTo(left, top);
+        vscode.setState(tabState);
+    }
 });
 new ResizeObserver(drawEdges).observe(graph);
 new MutationObserver(drawEdges).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });

@@ -116,6 +116,8 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
 
     return {
         query, snapshot, toggle,
+        title: `${direction.label} · ${item.name}`,
+        detail: location(item),
         expandRoot: () => toggle(root.id),
         async open(id, site) {
             const item = nodes.get(id)?.item;
@@ -150,15 +152,18 @@ function configureWebview(context, webview) {
     <title>Call graph</title>
 </head>
 <body>
+    <nav id="tabs" hidden aria-label="Call graphs"></nav>
     <section id="caller-filters" hidden aria-label="Caller file filters">
         <label>Files to include <input id="include" placeholder="(^|/)src/"></label>
         <label>Files to exclude <input id="exclude" placeholder="(^|/)tests/|_test[.]cpp$"></label>
         <span id="filter-status" role="status"></span>
     </section>
-    <p id="empty">Run Show Callers or Show Callees on a function.</p>
-    <main id="graph" aria-label="Call graph">
-        <canvas aria-hidden="true"></canvas>
-        <div id="columns"></div>
+    <main id="viewport" tabindex="-1" aria-label="Call graph">
+        <p id="empty">Run Show Callers or Show Callees on a function.</p>
+        <div id="graph">
+            <canvas aria-hidden="true"></canvas>
+            <div id="columns"></div>
+        </div>
     </main>
 </body>
 </html>`;
@@ -166,9 +171,10 @@ function configureWebview(context, webview) {
 }
 
 function activate(context) {
-    let latestQuery = 0;
+    let nextQuery = 0;
+    const graphs = new Map();
+    let activeQuery;
     let view;
-    let graph;
     let ready = false;
     let filterText = { include: '', exclude: '' };
     let filters = { include: [], exclude: [] };
@@ -195,7 +201,9 @@ function activate(context) {
 
     function render() {
         if (ready) void view.webview.postMessage({
-            ...(graph?.snapshot(filters) ?? { nodes: [], edges: [] }), filterText, filterError,
+            ...(graphs.get(activeQuery)?.snapshot(filters) ?? { nodes: [], edges: [] }),
+            tabs: Array.from(graphs.values(), ({ query, title, detail }) => ({ query, title, detail })),
+            filterText, filterError,
         });
     }
 
@@ -225,7 +233,24 @@ function activate(context) {
                     render();
                     return;
                 }
-                if (!graph || message?.query !== graph.query) return;
+                if (!graphs.has(message?.query)) return;
+                if (message.action === 'selectTab') {
+                    activeQuery = message.query;
+                    render();
+                    return;
+                }
+                if (message.action === 'closeTab') {
+                    const queries = [...graphs.keys()];
+                    const index = queries.indexOf(message.query);
+                    graphs.delete(message.query);
+                    if (activeQuery === message.query) {
+                        activeQuery = queries[index + 1] ?? queries[index - 1];
+                    }
+                    render();
+                    return;
+                }
+                if (message.query !== activeQuery) return;
+                const graph = graphs.get(activeQuery);
                 if (message.action === 'toggle') await graph.toggle(message.id);
                 if (message.action === 'open') await graph.open(message.id, message.site);
             });
@@ -241,7 +266,6 @@ function activate(context) {
     };
 
     async function showCalls(direction) {
-        const query = ++latestQuery;
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             vscode.window.showInformationMessage('Open a C/C++ source file and place the cursor on a function.');
@@ -251,7 +275,6 @@ function activate(context) {
             const items = await vscode.commands.executeCommand(
                 'vscode.prepareCallHierarchy', editor.document.uri, editor.selection.active,
             );
-            if (query !== latestQuery) return;
             if (!items?.length) {
                 vscode.window.showInformationMessage('No call hierarchy found. Check the cursor position and whether clangd or another provider is ready.');
                 return;
@@ -264,23 +287,21 @@ function activate(context) {
                     detail: location(candidate),
                     item: candidate,
                 })), { placeHolder: 'Select a function' });
-                if (!selected || query !== latestQuery) return;
+                if (!selected) return;
                 item = selected.item;
             }
+            const query = ++nextQuery;
             const current = createGraph(item, directions[direction], editor.viewColumn, query, () => {
-                if (graph === current) render();
+                if (activeQuery === query) render();
             }, highlightFunction);
-            graph = current;
+            graphs.set(query, current);
+            activeQuery = query;
             highlightFunction(item);
+            render();
             await vscode.commands.executeCommand('callerExplorer.graph.focus');
-            if (graph === current) {
-                render();
-                await current.expandRoot();
-            }
+            if (graphs.has(query)) await current.expandRoot();
         } catch (error) {
-            if (query === latestQuery) {
-                vscode.window.showErrorMessage(`Call Path Explorer could not open the call hierarchy: ${error.message ?? error}`);
-            }
+            vscode.window.showErrorMessage(`Call Path Explorer could not open the call hierarchy: ${error.message ?? error}`);
         }
     }
 

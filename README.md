@@ -12,6 +12,8 @@ Call Path Explorer 在 VS Code 的底部 **Call Path Explorer** 面板中显示 
 
 ## 验收示例
 
+每次成功执行 **Show Callers** 或 **Show Callees**，底部面板都会新建并选中一个标签页，包括重复查询同一个函数。点击标签标题可切换，点击 `×` 可关闭。切回时会恢复该调用图的展开状态、节点高亮和滚动位置。关闭当前标签后会选中右侧相邻标签，右侧没有标签时会选中左侧相邻标签。
+
 | 操作 | 预期结果 |
 | --- | --- |
 | 在 `middle` 上运行 **Show Callers** | 显示 `middle → top`，在 `top` 上点击 `+` 后显示 `middle → top → main` |
@@ -20,5 +22,7 @@ Call Path Explorer 在 VS Code 的底部 **Call Path Explorer** 面板中显示 
 | 在 `topper` 上运行 **Show Callees**，并展开 `middle` | 同时显示 `topper → leaf` 和 `topper → middle → leaf`，两个 `leaf` 节点各自列出所在路径的调用点 |
 | 点击函数名 `leaf` | 跳到 `leaf` 的函数位置 |
 | 在空白行运行任一命令 | 无调用层级时显示提示 |
+| 先后运行两种查询，在第一个标签展开分支，再来回切换 | 两张图都保留，各自显示原来的展开状态 |
+| 点击当前标签的 `×` | 当前标签关闭并切换到相邻标签，关闭最后一个后显示空白提示 |
 
 开发进度见 [PROJECT.md](PROJECT.md)。

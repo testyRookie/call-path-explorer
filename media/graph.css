@@ -2,11 +2,44 @@
 
 body {
     margin: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
     color: var(--vscode-editor-foreground);
     background: var(--vscode-editor-background);
     font-family: var(--vscode-font-family), sans-serif;
 }
 
+#tabs:not([hidden]) {
+    display: flex;
+    flex: none;
+    overflow-x: auto;
+    background: var(--vscode-editorGroupHeader-tabsBackground);
+}
+
+.graph-tab {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+    max-width: min(280px, 100%);
+    background: var(--vscode-tab-inactiveBackground);
+    color: var(--vscode-tab-inactiveForeground);
+    border-bottom: 2px solid transparent;
+    border-right: 1px solid var(--vscode-tab-border);
+}
+
+.graph-tab:has([aria-current]) {
+    background: var(--vscode-tab-activeBackground);
+    color: var(--vscode-tab-activeForeground);
+    border-bottom-color: var(--vscode-tab-activeBorder, var(--vscode-focusBorder));
+}
+
+.graph-tab button { background: transparent; color: inherit; }
+.graph-tab button:hover { background: var(--vscode-toolbar-hoverBackground); }
+.tab-select { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close { flex: none; }
+
+#viewport { flex: 1; min-height: 0; overflow: auto; }
 #empty { padding: 0 16px; }
 #graph { position: relative; width: max-content; min-width: 100%; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
