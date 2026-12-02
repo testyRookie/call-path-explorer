@@ -217,7 +217,30 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
     drawEdges();
 }
 
-window.addEventListener('message', event => render(event.data));
+const filterPanel = document.querySelector('#caller-filters');
+const includeInput = document.querySelector('#include');
+const excludeInput = document.querySelector('#exclude');
+const filterStatus = document.querySelector('#filter-status');
+let filtersInitialized = false;
+let filterTimer;
+
+filterPanel.addEventListener('input', () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+        vscode.postMessage({ action: 'filters', include: includeInput.value, exclude: excludeInput.value });
+    }, 200);
+});
+
+window.addEventListener('message', ({ data }) => {
+    if (!filtersInitialized && data.filterText) {
+        includeInput.value = data.filterText.include;
+        excludeInput.value = data.filterText.exclude;
+        filtersInitialized = true;
+    }
+    filterPanel.hidden = data.label !== 'Callers';
+    filterStatus.textContent = data.filterError || (data.hidden ? `${data.hidden} caller branches hidden` : '');
+    render(data);
+});
 new ResizeObserver(drawEdges).observe(graph);
 new MutationObserver(drawEdges).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
 vscode.postMessage({ action: 'ready' });

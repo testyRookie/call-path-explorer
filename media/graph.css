@@ -135,3 +135,4 @@ button.line:hover {
     background: var(--vscode-button-secondaryHoverBackground);
     text-decoration: underline;
 }
+.call-sites {

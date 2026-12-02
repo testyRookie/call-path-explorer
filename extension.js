@@ -40,18 +40,27 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
 
     const root = addNode(item);
 
-    function snapshot() {
+    function snapshot(filters = { include: [], exclude: [] }) {
         const visible = [{ node: root, rank: 0 }];
         const edges = [];
+        let hidden = 0;
         for (const { node, rank } of visible) {
             if (node.status !== 'expanded') continue;
             for (const child of node.children) {
+                if (direction.target === 'from') {
+                    const path = vscode.workspace.asRelativePath(child.item.uri, false).replaceAll('\\', '/');
+                    if ((filters.include.length && !filters.include.some(pattern => pattern.test(path)))
+                        || filters.exclude.some(pattern => pattern.test(path))) {
+                        hidden++;
+                        continue;
+                    }
+                }
                 edges.push({ from: node.id, to: child.id, recursive: child.recursive });
                 visible.push({ node: child, rank: rank + 1 });
             }
         }
         return {
-            query, root: root.id, label: direction.label, edges,
+            query, root: root.id, label: direction.label, edges, hidden,
             nodes: visible.map(({ node, rank }) => ({
                 id: node.id, rank, status: node.status, recursive: node.recursive,
                 name: node.item.name, detail: location(node.item), files: filesFor(node, node.sites),
@@ -141,6 +150,11 @@ function configureWebview(context, webview) {
     <title>Call graph</title>
 </head>
 <body>
+    <section id="caller-filters" hidden aria-label="Caller file filters">
+        <label>Files to include <input id="include" placeholder="(^|/)src/"></label>
+        <label>Files to exclude <input id="exclude" placeholder="(^|/)tests/|_test[.]cpp$"></label>
+        <span id="filter-status" role="status"></span>
+    </section>
     <p id="empty">Run Show Callers or Show Callees on a function.</p>
     <main id="graph" aria-label="Call graph">
         <canvas aria-hidden="true"></canvas>
@@ -156,6 +170,9 @@ function activate(context) {
     let view;
     let graph;
     let ready = false;
+    let filterText = { include: '', exclude: '' };
+    let filters = { include: [], exclude: [] };
+    let filterError = '';
     let highlightedFunction;
     const functionHighlight = vscode.window.createTextEditorDecorationType({
         backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
@@ -177,7 +194,9 @@ function activate(context) {
     }
 
     function render() {
-        if (ready) void view.webview.postMessage(graph?.snapshot() ?? { nodes: [], edges: [] });
+        if (ready) void view.webview.postMessage({
+            ...(graph?.snapshot(filters) ?? { nodes: [], edges: [] }), filterText, filterError,
+        });
     }
 
     const provider = {
@@ -187,6 +206,22 @@ function activate(context) {
             const messages = view.webview.onDidReceiveMessage(async message => {
                 if (message?.action === 'ready') {
                     ready = true;
+                    render();
+                    return;
+                }
+                if (message?.action === 'filters') {
+                    if (typeof message.include !== 'string' || typeof message.exclude !== 'string') return;
+                    filterText = { include: message.include, exclude: message.exclude };
+                    try {
+                        const flags = process.platform === 'win32' ? 'i' : '';
+                        filters = {
+                            include: message.include.trim() ? [new RegExp(message.include, flags)] : [],
+                            exclude: message.exclude.trim() ? [new RegExp(message.exclude, flags)] : [],
+                        };
+                        filterError = '';
+                    } catch (error) {
+                        filterError = `Invalid regular expression: ${error.message}`;
+                    }
                     render();
                     return;
                 }
