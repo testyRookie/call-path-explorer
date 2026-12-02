@@ -1,28 +1,33 @@
 # Call Path Explorer
 
-Call Path Explorer 在 VS Code 的底部 **Call Path Explorer** 面板中显示 C/C++ 函数的有向调用图。**Show Callers** 显示谁调用了当前函数，**Show Callees** 显示当前函数调用了谁。两种查询都以选中函数为最左侧根节点，箭头从左向右表示查询路径。Caller 模式向右显示调用者，Callee 模式向右显示被调用者。点击 `+` 展开调用关系，点击 `−` 收起，再次展开会复用已查询的结果。节点首行显示函数名，下方按文件分组列出调用点，每个调用点独占一行。点击行号跳转到对应调用处，同一行有多个调用时会显示列号。根节点及缺少调用点的节点显示函数位置。用 VS Code 的 **Toggle Panel** 命令（Windows 默认 `Ctrl+J`）可隐藏或恢复面板。不同路径中的同一函数各自显示。同一分支遇到递归时以虚线指向末端节点。点击函数名可以跳转并高亮源码中的函数名。运行查询时也会高亮选中的函数名。右键点击节点后选择 **Highlight Node** 可高亮，支持同时高亮多个节点。选择 **Remove Highlight** 可取消对应节点的高亮。
+在 VS Code 中查看 C/C++ 函数的调用路径。遇到陌生函数时，用 **Show Callers** 追查谁调用了它，或用 **Show Callees** 查看它接下来调用了什么。两种查询都会在底部面板生成一张从左向右展开的调用图。
 
-## 运行
+## 功能
 
-1. 使用 VS Code 1.85 或更新版本打开本仓库。安装 [vscode-clangd](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd)，并确保扩展能找到 clangd 可执行文件。
-2. 按 `F5`，选择 **Run Call Path Explorer**。在新开的 Extension Development Host 中打开 `call_chain.cpp`。
-3. 将光标放在 `middle` 的函数定义上，右键选择 **Show Callers** 或 **Show Callees**。也可以从命令面板运行 `Call Path Explorer: Show Callers` 和 `Call Path Explorer: Show Callees`。
+- **双向查询**。以选中的函数为起点，按需逐层展开调用者或被调用者。收起后再次展开会复用已查询的结果，递归调用以虚线标出。
+- **多标签页**。每次查询都会打开一个新标签，方便来回查看不同的调用路径。点击标签标题切换，点击 `×` 关闭。切回时会恢复分支展开状态、节点高亮和滚动位置。
+- **源码跳转**。点击函数名跳到定义，点击节点中的行号跳到具体调用点。同一行有多个调用点时会显示列号。右键节点可高亮感兴趣的函数。
+- **调用者过滤**。在 Caller 标签中按文件路径包含或排除分支，便于在大型项目里聚焦生产代码或测试代码。
 
-插件使用 VS Code 的 Call Hierarchy API。Microsoft C/C++ 等扩展可以在为当前文件提供相应调用层级时接入，实际结果取决于语言服务。首版没有集成 cscope。对使用自定义包含路径或编译参数的项目，请按 clangd 的项目配置提供 `compile_commands.json`。
+## 安装与使用
 
-## 验收示例
+1. 在 VS Code 1.85 或更新版本的扩展面板中搜索 **Call Path Explorer** 并安装。也可运行 **Extensions: Install from VSIX...** 安装下载的 VSIX。
+2. 安装并配置支持 Call Hierarchy 的 C/C++ 语言服务，例如 clangd。使用自定义包含路径或编译参数的项目可为 clangd 提供 `compile_commands.json`。 [clangd 安装说明](https://clangd.llvm.org/installation.html)
+3. 打开 C/C++ 源文件，将光标放在函数名上，然后右键选择 **Show Callers** 或 **Show Callees**。也可在命令面板中搜索 **Call Path Explorer** 找到这两个命令。
+4. 在底部 **Call Path Explorer** 面板中点击节点上的 `+` 展开、`−` 收起。用 VS Code 的 **Toggle Panel** 命令可隐藏或恢复面板。
 
-每次成功执行 **Show Callers** 或 **Show Callees**，底部面板都会新建并选中一个标签页，包括重复查询同一个函数。点击标签标题可切换，点击 `×` 可关闭。切回时会恢复该调用图的展开状态、节点高亮和滚动位置。关闭当前标签后会选中右侧相邻标签，右侧没有标签时会选中左侧相邻标签。
+调用图来自当前语言服务。如果提示找不到调用层级，请确认光标位于函数名上、语言服务已就绪，并检查项目的编译配置。
 
-| 操作 | 预期结果 |
-| --- | --- |
-| 在 `middle` 上运行 **Show Callers** | 显示 `middle → top`，在 `top` 上点击 `+` 后显示 `middle → top → main` |
-| 在 `middle` 上运行 **Show Callees** | 显示 `middle → leaf` |
-| 点击 `middle` 上的 `−`，再点 `+` | 隐藏调用边和分支，再恢复已展开的关系 |
-| 在 `topper` 上运行 **Show Callees**，并展开 `middle` | 同时显示 `topper → leaf` 和 `topper → middle → leaf`，两个 `leaf` 节点各自列出所在路径的调用点 |
-| 点击函数名 `leaf` | 跳到 `leaf` 的函数位置 |
-| 在空白行运行任一命令 | 无调用层级时显示提示 |
-| 先后运行两种查询，在第一个标签展开分支，再来回切换 | 两张图都保留，各自显示原来的展开状态 |
-| 点击当前标签的 `×` | 当前标签关闭并切换到相邻标签，关闭最后一个后显示空白提示 |
+## 按文件过滤调用者
 
-开发进度见 [PROJECT.md](PROJECT.md)。
+**Files to include** 和 **Files to exclude** 接受正则表达式，匹配工作区相对路径。路径分隔符统一为 `/`。例如，在包含框输入 `(^|/)src/`，在排除框输入 `(^|/)tests/|_test[.]cpp$`，可聚焦于 `src` 下的非测试调用者。
+
+## 试用示例
+
+打开仓库中的示例文件，在 `middle` 上运行 **Show Callers** 会看到 `middle → top`，展开 `top` 可继续追到 `main`。在同一函数上运行 **Show Callees** 会新建标签并显示 `middle → leaf`。 [示例源码](examples/call_chain.cpp)
+
+## 开发与许可
+
+克隆仓库后，用 VS Code 打开项目并按 `F5`，选择 **Run Call Path Explorer** 启动扩展开发宿主。运行 `npm run check` 可检查 JavaScript 语法。 [项目进度](PROJECT.md)
+
+本项目采用 MIT 许可证。 [LICENSE](LICENSE)

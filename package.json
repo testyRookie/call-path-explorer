@@ -2,9 +2,14 @@
   "name": "call-path-explorer",
   "displayName": "Call Path Explorer",
   "description": "Explore incoming and outgoing C/C++ calls using VS Code call hierarchy providers.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "LastLamp-feng",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/testyRookie/call-path-explorer.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
