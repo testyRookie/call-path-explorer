@@ -6,7 +6,7 @@ const columns = document.querySelector('#columns');
 const canvas = document.querySelector('canvas');
 const context = canvas.getContext('2d');
 const cards = new Map();
-let edges = [];
+const branches = new Map();
 const tabState = vscode.getState() ?? {};
 let activeQuery;
 const menu = document.createElement('div');
@@ -24,31 +24,24 @@ document.addEventListener('keydown', event => {
     }
 });
 
-function layout() {
-    const children = new Map(Array.from(cards.keys(), id => [id, []]));
-    const lanes = new Map();
+function layout(edges) {
+    branches.clear();
+    const sourceColumns = new Set();
     for (const edge of edges) {
-        children.get(edge.from).push(edge.to);
-        const column = cards.get(edge.from).parentElement;
-        if (!lanes.has(column)) lanes.set(column, []);
-        lanes.get(column).push(edge);
+        if (!branches.has(edge.from)) branches.set(edge.from, []);
+        branches.get(edge.from).push(edge);
+        sourceColumns.add(cards.get(edge.from).parentElement);
     }
     for (const column of columns.children) {
-        const routes = lanes.get(column) ?? [];
-        column.style.marginInlineEnd = routes.length ? `${Math.max(48, 28 + routes.length * 8)}px` : '';
-        routes.forEach((edge, index) => {
-            const siblings = children.get(edge.from);
-            edge.lane = index;
-            edge.port = (siblings.indexOf(edge.to) + 1) / (siblings.length + 1);
-        });
+        column.style.marginInlineEnd = sourceColumns.has(column) ? '40px' : '';
     }
 
     const positions = new Map();
     function place(id, top) {
         const height = cards.get(id).offsetHeight;
-        const branch = children.get(id);
+        const branch = branches.get(id) ?? [];
         let bottom = top;
-        for (const child of branch) bottom = place(child, bottom) + 12;
+        for (const { to } of branch) bottom = place(to, bottom) + 12;
         const span = branch.length ? Math.max(height, bottom - top - 12) : height;
         positions.set(id, top + (span - height) / 2);
         return top + span;
@@ -70,39 +63,56 @@ function layout() {
 function drawEdges() {
     const scale = window.devicePixelRatio || 1;
     const bounds = graph.getBoundingClientRect();
-    canvas.width = Math.ceil(bounds.width * scale);
-    canvas.height = Math.ceil(bounds.height * scale);
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.style.transform = `translate(${viewport.scrollLeft}px, ${viewport.scrollTop}px)`;
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
     context.scale(scale, scale);
     const theme = getComputedStyle(graph);
     context.strokeStyle = context.fillStyle = theme.getPropertyValue('--vscode-editor-foreground');
     context.lineWidth = 1.5;
 
-    for (const { from, to, recursive, lane, port } of edges) {
+    const offsetX = bounds.left + viewport.scrollLeft;
+    const offsetY = bounds.top + viewport.scrollTop;
+    for (const [from, branch] of branches) {
         const source = cards.get(from).getBoundingClientRect();
-        const target = cards.get(to).getBoundingClientRect();
-        const x1 = source.right - bounds.left;
-        const x2 = target.left - bounds.left;
-        const y1 = source.top + source.height * port - bounds.top;
-        const y2 = target.top + target.height / 2 - bounds.top;
-        const elbow = x1 + 12 + lane * 8;
-        const radius = Math.max(0, Math.min(7, (x2 - elbow) / 2, Math.abs(y2 - y1) / 2));
+        const x1 = source.right - offsetX;
+        const y1 = source.top + source.height / 2 - offsetY;
+        const targets = branch.map(({ to, recursive }) => {
+            const target = cards.get(to).getBoundingClientRect();
+            return { x: target.left - offsetX, y: target.top + target.height / 2 - offsetY, recursive };
+        });
+        const trunk = (x1 + Math.min(...targets.map(target => target.x))) / 2;
+        const top = Math.min(y1, ...targets.map(target => target.y));
+        const bottom = Math.max(y1, ...targets.map(target => target.y));
+        if (x1 > width || top > height || bottom < 0) continue;
 
         context.beginPath();
-        context.setLineDash(recursive ? [4, 3] : []);
+        context.setLineDash(targets.every(target => target.recursive) ? [4, 3] : []);
         context.moveTo(x1, y1);
-        if (radius > 0) {
-            context.arcTo(elbow, y1, elbow, y2, radius);
-            context.arcTo(elbow, y2, x2, y2, radius);
-        }
-        context.lineTo(x2, y2);
+        context.lineTo(trunk, y1);
+        context.moveTo(trunk, top);
+        context.lineTo(trunk, bottom);
         context.stroke();
 
-        context.beginPath();
-        context.moveTo(x2, y2);
-        context.lineTo(x2 - 9, y2 - 4);
-        context.lineTo(x2 - 9, y2 + 4);
-        context.closePath();
-        context.fill();
+        for (const { x, y, recursive } of targets) {
+            if (x < 0 || y < -4 || y > height + 4) continue;
+            context.beginPath();
+            context.setLineDash(recursive ? [4, 3] : []);
+            context.moveTo(trunk, y);
+            context.lineTo(x, y);
+            context.stroke();
+
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x - 9, y - 4);
+            context.lineTo(x - 9, y + 4);
+            context.closePath();
+            context.fill();
+        }
     }
 }
 
@@ -214,6 +224,24 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
             }
             card.append(heading);
 
+            if (node.pagination) {
+                const { page, pages, start, end, total } = node.pagination;
+                const pager = document.createElement('div');
+                pager.className = 'branch-pages';
+                const previous = button('‹', 'page', node.id, query, -1);
+                previous.className = 'page-previous';
+                previous.setAttribute('aria-label', `Previous page for ${node.name}`);
+                previous.disabled = page === 0;
+                const next = button('›', 'page', node.id, query, 1);
+                next.className = 'page-next';
+                next.setAttribute('aria-label', `Next page for ${node.name}`);
+                next.disabled = page === pages - 1;
+                const count = document.createElement('span');
+                count.textContent = `${start + 1}–${end} / ${total}`;
+                pager.append(previous, count, next);
+                card.append(pager);
+            }
+
             for (const { path, points } of node.files) {
                 const row = document.createElement('div');
                 row.className = 'call-sites';
@@ -239,15 +267,14 @@ function render({ query, root, label, nodes, edges: nextEdges }) {
     }
 
     columns.replaceChildren(fragment);
-    edges = nextEdges;
     if (focusedId && cards.has(focusedId)) {
         const card = cards.get(focusedId);
         const replacement = Array.from(card.querySelectorAll('button')).find(
-            candidate => candidate.className === focused.className && candidate.dataset.site === focused.dataset.site,
+            candidate => !candidate.disabled && candidate.className === focused.className && candidate.dataset.site === focused.dataset.site,
         );
         (replacement ?? card.querySelector('.function'))?.focus({ preventScroll: true });
     }
-    layout();
+    layout(nextEdges);
     drawEdges();
 }
 
@@ -283,7 +310,7 @@ window.addEventListener('message', ({ data }) => {
         filtersInitialized = true;
     }
     filterPanel.hidden = data.label !== 'Callers';
-    filterStatus.textContent = data.filterError || (data.hidden ? `${data.hidden} caller branches hidden` : '');
+    filterStatus.textContent = data.hidden ? `${data.hidden} caller branches hidden` : '';
     render(data);
     if (switched) {
         activeQuery = data.query;
@@ -293,5 +320,7 @@ window.addEventListener('message', ({ data }) => {
     }
 });
 new ResizeObserver(drawEdges).observe(graph);
+new ResizeObserver(drawEdges).observe(viewport);
+viewport.addEventListener('scroll', drawEdges);
 new MutationObserver(drawEdges).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
 vscode.postMessage({ action: 'ready' });

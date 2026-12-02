@@ -1,4 +1,22 @@
 const vscode = require('vscode');
+const childrenPerPage = 8;
+
+function pathPatterns(text) {
+    const flags = process.platform === 'win32' ? 'i' : '';
+    return text.split(',').map(value => value.trim()).filter(Boolean).map(value => {
+        const path = value.replaceAll('\\', '/');
+        const anchored = path.startsWith('./') || path.startsWith('/');
+        const pattern = path.replace(/^(?:\.\/|\/)|\/+$/g, '');
+        const source = pattern.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|\[\]]/g, token => {
+            if (token === '**/') return '(?:.*/)?';
+            if (token === '**') return '.*';
+            if (token === '*') return '[^/]*';
+            if (token === '?') return '[^/]';
+            return '\\' + token;
+        });
+        return new RegExp((anchored ? '^' : '(?:^|/)') + source + '(?:/|$)', flags);
+    });
+}
 
 const directions = {
     incoming: { command: 'vscode.provideIncomingCalls', target: 'from', label: 'Callers' },
@@ -32,7 +50,7 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         ancestors.add(key);
         const node = {
             id: String(nextId++), item: candidate, ancestors, recursive, sites,
-            status: recursive ? 'empty' : 'idle', children: [],
+            status: recursive ? 'empty' : 'idle', children: [], page: 0,
         };
         nodes.set(node.id, node);
         return node;
@@ -44,25 +62,34 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         const visible = [{ node: root, rank: 0 }];
         const edges = [];
         let hidden = 0;
-        for (const { node, rank } of visible) {
+        for (const entry of visible) {
+            const { node, rank } = entry;
             if (node.status !== 'expanded') continue;
-            for (const child of node.children) {
+            const matching = node.children.filter(child => {
                 if (direction.target === 'from') {
                     const path = vscode.workspace.asRelativePath(child.item.uri, false).replaceAll('\\', '/');
                     if ((filters.include.length && !filters.include.some(pattern => pattern.test(path)))
                         || filters.exclude.some(pattern => pattern.test(path))) {
                         hidden++;
-                        continue;
+                        return false;
                     }
                 }
+                return true;
+            });
+            const pages = Math.ceil(matching.length / childrenPerPage);
+            node.page = Math.min(node.page, Math.max(0, pages - 1));
+            const start = node.page * childrenPerPage;
+            if (pages > 1) entry.pagination = { page: node.page, pages, start, total: matching.length, end: Math.min(start + childrenPerPage, matching.length) };
+            for (const child of matching.slice(start, start + childrenPerPage)) {
                 edges.push({ from: node.id, to: child.id, recursive: child.recursive });
                 visible.push({ node: child, rank: rank + 1 });
             }
         }
         return {
             query, root: root.id, label: direction.label, edges, hidden,
-            nodes: visible.map(({ node, rank }) => ({
+            nodes: visible.map(({ node, rank, pagination }) => ({
                 id: node.id, rank, status: node.status, recursive: node.recursive,
+                pagination,
                 name: node.item.name, detail: location(node.item), files: filesFor(node, node.sites),
             })),
         };
@@ -118,6 +145,12 @@ function createGraph(item, direction, editorColumn, query, render, highlightFunc
         query, snapshot, toggle,
         title: `${direction.label} · ${item.name}`,
         detail: location(item),
+        changePage(id, step) {
+            const node = nodes.get(id);
+            if (!node || node.status !== 'expanded' || (step !== -1 && step !== 1)) return;
+            node.page = Math.max(0, node.page + step);
+            render();
+        },
         expandRoot: () => toggle(root.id),
         async open(id, site) {
             const item = nodes.get(id)?.item;
@@ -154,8 +187,8 @@ function configureWebview(context, webview) {
 <body>
     <nav id="tabs" hidden aria-label="Call graphs"></nav>
     <section id="caller-filters" hidden aria-label="Caller file filters">
-        <label>Files to include <input id="include" placeholder="(^|/)src/"></label>
-        <label>Files to exclude <input id="exclude" placeholder="(^|/)tests/|_test[.]cpp$"></label>
+        <label>Files to include <input id="include" placeholder="src, include"></label>
+        <label>Files to exclude <input id="exclude" placeholder="tests, **/*_test.cpp"></label>
         <span id="filter-status" role="status"></span>
     </section>
     <main id="viewport" tabindex="-1" aria-label="Call graph">
@@ -178,7 +211,6 @@ function activate(context) {
     let ready = false;
     let filterText = { include: '', exclude: '' };
     let filters = { include: [], exclude: [] };
-    let filterError = '';
     let highlightedFunction;
     const functionHighlight = vscode.window.createTextEditorDecorationType({
         backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
@@ -203,7 +235,7 @@ function activate(context) {
         if (ready) void view.webview.postMessage({
             ...(graphs.get(activeQuery)?.snapshot(filters) ?? { nodes: [], edges: [] }),
             tabs: Array.from(graphs.values(), ({ query, title, detail }) => ({ query, title, detail })),
-            filterText, filterError,
+            filterText,
         });
     }
 
@@ -220,16 +252,7 @@ function activate(context) {
                 if (message?.action === 'filters') {
                     if (typeof message.include !== 'string' || typeof message.exclude !== 'string') return;
                     filterText = { include: message.include, exclude: message.exclude };
-                    try {
-                        const flags = process.platform === 'win32' ? 'i' : '';
-                        filters = {
-                            include: message.include.trim() ? [new RegExp(message.include, flags)] : [],
-                            exclude: message.exclude.trim() ? [new RegExp(message.exclude, flags)] : [],
-                        };
-                        filterError = '';
-                    } catch (error) {
-                        filterError = `Invalid regular expression: ${error.message}`;
-                    }
+                    filters = { include: pathPatterns(message.include), exclude: pathPatterns(message.exclude) };
                     render();
                     return;
                 }
@@ -252,6 +275,7 @@ function activate(context) {
                 if (message.query !== activeQuery) return;
                 const graph = graphs.get(activeQuery);
                 if (message.action === 'toggle') await graph.toggle(message.id);
+                if (message.action === 'page') graph.changePage(message.id, message.site);
                 if (message.action === 'open') await graph.open(message.id, message.site);
             });
             resolvedView.onDidDispose(() => {
